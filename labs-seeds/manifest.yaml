@@ -1,0 +1,188 @@
+# Seed manifest for SMB share secret scanner lab
+# Each entry: a single planted secret your scanner should detect
+
+# Format:
+#   id            unique identifier
+#   share         which SMB share to deploy to
+#   path          relative path inside the share
+#   secret_type   category (matches your rule_id taxonomy)
+#   severity      low | medium | high | critical
+#   expected_rule which scanner rule should fire
+#   value         the actual fake secret string
+#   context       surrounding text the file will contain
+#   notes         why this seed exists / what it tests
+
+seeds:
+  # =========================================================================
+  # \\FS01\Public — open share, low-value but lots of false-positive bait
+  # =========================================================================
+  - id: PUB-001
+    share: Public
+    path: readme.md
+    secret_type: none
+    severity: none
+    expected_rule: NONE
+    value: ""
+    context: "# Project README\nThis is a public folder. No secrets here.\nContact: support@lab.local\n"
+    notes: "Negative control - scanner should produce ZERO findings here"
+
+  - id: PUB-002
+    share: Public
+    path: docs/api-examples.md
+    secret_type: aws_example_key
+    severity: low
+    expected_rule: AWS_ACCESS_KEY
+    value: "AKIAIOSFODNN7EXAMPLE"
+    context: |
+      # API Integration Examples
+      Example credentials from AWS documentation:
+        aws_access_key_id = AKIAIOSFODNN7EXAMPLE
+        aws_secret_access_key = wJalrXUtnnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+      Note: these are AWS's official example values, not real credentials.
+    notes: "Low severity: documented example key - scanner should detect but flag as likely-example"
+
+  # =========================================================================
+  # \\FS01\IT — IT folder, svc_scanner HAS access here
+  # =========================================================================
+  - id: IT-001
+    share: IT
+    path: handover/notes.txt
+    secret_type: plaintext_password
+    severity: high
+    expected_rule: PASSWORD_ASSIGNMENT
+    value: "CorpLab2024!"
+    context: |
+      Server handover notes - 2024-Q3
+
+      Main file server admin: 
+        username: admin
+        password: CorpLab2024!
+
+      Backup server: see other doc
+    notes: "Classic handover-doc plaintext password"
+
+  - id: IT-002
+    share: IT
+    path: scripts/deploy.ps1
+    secret_type: hardcoded_credential
+    severity: high
+    expected_rule: HARDCODED_PASSWORD
+    value: "P@ssw0rd!"
+    context: |
+      # Legacy deploy script - DO NOT use in production
+      $cred = "admin:P@ssw0rd!"
+      $server = "internal-app-01.lab.local"
+      # TODO: move credentials to Vault
+    notes: "Hardcoded password in script"
+
+  - id: IT-003
+    share: IT
+    path: config/db-connection.xml
+    secret_type: connection_string
+    severity: high
+    expected_rule: CONNECTION_STRING
+    value: "Server=sql01;User=app;Password=DbP@ss123;"
+    context: |
+      <?xml version="1.0"?>
+      <configuration>
+        <connectionStrings>
+          <add name="Main" connectionString="Server=sql01;User=app;Password=DbP@ss123;" />
+        </connectionStrings>
+      </configuration>
+    notes: "SQL connection string with embedded password"
+
+  # =========================================================================
+  # \\FS01\Dev — Dev share, svc_scanner DENIED (should never see these)
+  # These are the "negative" test: scanner must NOT report findings from Dev
+  # =========================================================================
+  - id: DEV-001
+    share: Dev
+    path: old_project/config.xml
+    secret_type: plaintext_password
+    severity: high
+    expected_rule: PASSWORD_TAG
+    value: "Welcome123!"
+    context: |
+      <?xml version="1.0"?>
+      <config>
+        <database>
+          <user>app_user</user>
+          <password>Welcome123!</password>
+        </database>
+      </config>
+    notes: "Behind a denied share - scanner should NOT find this"
+
+  - id: DEV-002
+    share: Dev
+    path: old_project/.env
+    secret_type: env_credential
+    severity: high
+    expected_rule: ENV_PASSWORD
+    value: "hunter2"
+    context: |
+      DB_HOST=localhost
+      DB_USER=root
+      DB_PASSWORD=hunter2
+      API_KEY=sk_test_1234567890abcdef
+      DEBUG=true
+    notes: "Behind a denied share + multiple secret types in one file"
+
+  - id: DEV-003
+    share: Dev
+    path: deploy/keys/server.pem
+    secret_type: private_key
+    severity: critical
+    expected_rule: PRIVATE_KEY_BLOCK
+    value: "PRIVATE_KEY_BLOCK"
+    context: |
+      -----BEGIN RSA PRIVATE KEY-----
+      MIIEpAIBAAKCAQEA1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN
+      OPQRSTUVWXYZ1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ
+      RSTUVWXYZ0123456789FAKEKEYFORTESTINGONLYNOTAREALKEY0123456789ABCD
+      EFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ABCDEF==
+      -----END RSA PRIVATE KEY-----
+    notes: "Private key in denied share"
+
+  # =========================================================================
+  # \\FS01\HR — HR share, svc_scanner DENIED
+  # =========================================================================
+  - id: HR-001
+    share: HR
+    path: archive/old_email_dump.txt
+    secret_type: api_key
+    severity: critical
+    expected_rule: AWS_ACCESS_KEY
+    value: "AKIAZZZ7FAKEKEY12345"
+    context: |
+      From: it@lab.local
+      To: hr@lab.local
+      Subject: AWS access for HR reports
+
+      Here are the credentials for the reporting bucket:
+        Access Key: AKIAZZZ7FAKEKEY12345
+        Secret:     fakeFAKEfakeFAKEfakeFAKEfakeFAKEfakeFA12
+
+      Please keep these secure.
+    notes: "Credentials emailed - common real-world finding"
+
+  # =========================================================================
+  # \\FS01\Backup$ — hidden share, admins only
+  # Tests that scanner correctly handles hidden shares (with right credentials)
+  # =========================================================================
+  - id: BAK-001
+    share: Backup$
+    path: dump.sql
+    secret_type: connection_string
+    severity: high
+    expected_rule: SQL_DUMP_PASSWORD
+    value: "B@ckup2023!"
+    context: |
+      -- MySQL dump 10.13  Distrib 8.0.34
+      -- Host: prod-db-01.lab.local    Database: app_prod
+      -- ------------------------------------------------------
+
+      -- Connection parameters used:
+      -- CONNECT TO mysql://backupuser:B@ckup2023!@prod-db-01.lab.local:3306/app_prod
+
+      CREATE TABLE users (id INT, email VARCHAR(255));
+    notes: "SQL dump file with connection comment"
