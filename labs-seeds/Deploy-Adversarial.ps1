@@ -30,14 +30,22 @@ $unicodePath = "$Target\Public\Mitarbeiter_Bürozeiten_2024_naïve.txt"
 Set-Content -Path $unicodePath -Value "No secrets here, just unicode." -Encoding UTF8
 Write-Host "ADV-003  Unicode path:       $unicodePath" -ForegroundColor Green
 
-# === CASE 4: Deeply nested path ===
-$deepRoot = "$Target\Public\deep"
-$depth = "a" * 50
-$nested = "$deepRoot\$depth\$depth\$depth\$depth\$depth"
-New-Item -Path $nested -ItemType Directory -Force | Out-Null
-Set-Content -Path "$nested\hidden.txt" -Value "password=DeepWaters42" -Encoding UTF8
-Write-Host "ADV-004  Long path:          (over 260 chars)" -ForegroundColor Green
-
+# === CASE 4: Deeply nested path (>260 chars) ===
+try {
+    $deepRoot = "$Target\Public\deep"
+    $depth = "a" * 50
+    $nested = "$deepRoot\$depth\$depth\$depth\$depth\$depth"
+    
+    # Use \\?\ prefix to bypass 260-char check (registry must have LongPathsEnabled=1)
+    $nestedLong = "\\?\$nested"
+    
+    New-Item -Path $nestedLong -ItemType Directory -Force | Out-Null
+    [IO.File]::WriteAllText("$nestedLong\hidden.txt", "password=DeepWaters42", [System.Text.Encoding]::UTF8)
+    
+    Write-Host "ADV-004  Long path:            $($nested.Length) chars" -ForegroundColor Green
+} catch {
+    Write-Host "ADV-004  FAILED: $($_.Exception.Message)" -ForegroundColor Red
+}
 # === CASE 5: Secret hidden in code comment ===
 $commentPath = "$Target\IT\scripts\old_test.py"
 $parent = Split-Path $commentPath -Parent
