@@ -186,3 +186,9 @@ seeds:
 
       CREATE TABLE users (id INT, email VARCHAR(255));
     notes: "SQL dump file with connection comment"
+
+  # =========================================================================
+  # Filename-keyword seeds (FN-*, IT-004) are deployed by
+  # Deploy-FilenameSeeds.ps1. Their expected findings are maintained in the
+  # validation manifest: smb-scanner/lab-seeds/manifest.yaml (v0.2).
+  # =========================================================================
